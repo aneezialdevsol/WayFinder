@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Private user account metadata and PII isolated per owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public social profile with compressed profile picture stored outside PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "statusText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "isDiscoverable": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "username",
+        "bio",
+        "statusText",
+        "avatarDataUrl",
+        "isDiscoverable",
+        "updatedAt"
+      ]
+    },
+    "LiveLocation": {
+      "title": "LiveLocation",
+      "description": "Real-time GPS coordinates and heading for active map users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "heading": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "accuracy": {
+          "type": "number"
+        },
+        "isSharing": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["real_gps", "simulated"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarDataUrl",
+        "lat",
+        "lng",
+        "heading",
+        "speed",
+        "accuracy",
+        "isSharing",
+        "mode",
+        "updatedAt"
+      ]
+    },
+    "MapCheckIn": {
+      "title": "MapCheckIn",
+      "description": "Geo-tagged media check-in shared on the social map.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorAvatar": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "placeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorId",
+        "authorName",
+        "authorAvatar",
+        "placeLabel",
+        "caption",
+        "photoDataUrl",
+        "lat",
+        "lng",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUser" },
+      "description": "Private user account PII accessible strictly by the document owner."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public social profiles readable when discoverable or owned by requester."
+    },
+    "/liveLocations/{userId}": {
+      "schema": { "$ref": "#/entities/LiveLocation" },
+      "description": "Real-time GPS coordinates readable when sharing is active or owned by requester."
+    },
+    "/checkIns/{checkInId}": {
+      "schema": { "$ref": "#/entities/MapCheckIn" },
+      "description": "Geo-tagged media check-in pins readable when public or authored by requester."
+    }
+  }
+}

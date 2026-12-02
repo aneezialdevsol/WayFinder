@@ -1,0 +1,6 @@
+{
+  "name": "Wayfinder Social Map",
+  "description": "Real-time social mapping platform with Firebase profile media, device camera and gallery access, live GPS location tracking, and device navigation.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

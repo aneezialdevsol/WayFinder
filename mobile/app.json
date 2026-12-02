@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Wayfinder Social Map",
+    "slug": "wayfinder-social-map",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "wayfinder",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Wayfinder uses your live location to display you on the social map and provide navigation.",
+        "NSCameraUsageDescription": "Wayfinder accesses your camera to capture profile pictures and geo-tagged check-in photos.",
+        "NSPhotoLibraryUsageDescription": "Wayfinder accesses your photo library to upload profile pictures and check-in media."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Wayfinder to share your live location on the social map."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Wayfinder to access your photos for profile pictures and check-ins.",
+          "cameraPermission": "Allow Wayfinder to use your camera for profile pictures and check-ins."
+        }
+      ]
+    ]
+  }
+}

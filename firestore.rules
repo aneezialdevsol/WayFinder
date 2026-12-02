@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCoord(lat, lng) {
+      return lat is number && lng is number && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    }
+
+    function isValidMediaRef(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == '' ||
+          val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') ||
+          (val.size() <= 1024 && val.matches('^https://[^\\s]+$'))
+        );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPrivateUser(data, userId) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.username is string
+        && data.username.size() >= 2
+        && data.username.size() <= 32
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.bio is string
+        && data.bio.size() <= 160
+        && data.statusText is string
+        && data.statusText.size() <= 80
+        && isValidMediaRef(data.avatarDataUrl, 300000)
+        && data.isDiscoverable is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveLocation(data, userId) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && isValidMediaRef(data.avatarDataUrl, 300000)
+        && isValidCoord(data.lat, data.lng)
+        && data.heading is number
+        && data.heading >= 0
+        && data.heading <= 360
+        && data.speed is number
+        && data.speed >= 0
+        && data.speed <= 500
+        && data.accuracy is number
+        && data.accuracy >= 0
+        && data.accuracy <= 100000
+        && data.isSharing is bool
+        && data.mode in ['real_gps', 'simulated']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMapCheckIn(data, checkInId) {
+      return data.id is string
+        && isValidId(data.id)
+        && data.id == checkInId
+        && data.authorId is string
+        && isValidId(data.authorId)
+        && data.authorId == request.auth.uid
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 60
+        && isValidMediaRef(data.authorAvatar, 300000)
+        && data.placeLabel is string
+        && data.placeLabel.size() >= 1
+        && data.placeLabel.size() <= 80
+        && data.caption is string
+        && data.caption.size() >= 1
+        && data.caption.size() <= 240
+        && isValidMediaRef(data.photoDataUrl, 350000)
+        && isValidCoord(data.lat, data.lng)
+        && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidPrivateUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPrivateUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+    }
+
+    // 2. Public Profiles (No PII; opt-in discoverability)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || existing().isDiscoverable == true);
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().isDiscoverable == true);
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'username', 'bio', 'statusText', 'avatarDataUrl', 'isDiscoverable', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'statusText', 'avatarDataUrl', 'isDiscoverable', 'updatedAt'])
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'statusText', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['avatarDataUrl', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isDiscoverable', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'statusText', 'avatarDataUrl', 'isDiscoverable', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+    }
+
+    // 3. Real-Time Live Locations (Opt-in active sharing)
+    match /liveLocations/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || existing().isSharing == true);
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().isSharing == true);
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'avatarDataUrl', 'lat', 'lng', 'heading', 'speed', 'accuracy', 'isSharing', 'mode', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'avatarDataUrl', 'lat', 'lng', 'heading', 'speed', 'accuracy', 'isSharing', 'mode', 'updatedAt'])
+        && isValidLiveLocation(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidLiveLocation(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'heading', 'speed', 'accuracy', 'mode', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isSharing', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'heading', 'speed', 'accuracy', 'isSharing', 'mode', 'displayName', 'avatarDataUrl', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+    }
+
+    // 4. Geo-Tagged Media Check-Ins
+    match /checkIns/{checkInId} {
+      allow get: if isValidId(checkInId) && isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+
+      allow create: if isValidId(checkInId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['id', 'authorId', 'authorName', 'authorAvatar', 'placeLabel', 'caption', 'photoDataUrl', 'lat', 'lng', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'authorId', 'authorName', 'authorAvatar', 'placeLabel', 'caption', 'photoDataUrl', 'lat', 'lng', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidMapCheckIn(incoming(), checkInId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(checkInId)
+        && isVerifiedUser()
+        && existing().authorId == request.auth.uid
+        && isValidMapCheckIn(incoming(), checkInId)
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['placeLabel', 'caption', 'visibility', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'authorAvatar', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(checkInId) && isVerifiedUser() && existing().authorId == request.auth.uid;
+    }
+  }
+}
